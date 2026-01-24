@@ -1253,7 +1253,10 @@ impl Context {
                     } else if prices_and_used.len() >= gas_estimation_config.full_block_txns {
                         true
                     } else if !block_end_infos.is_empty() {
-                        assert_eq!(1, block_end_infos.len());
+                        if block_end_infos.len() != 1 {
+                            error!("Found {} block end infos for block", block_end_infos.len());
+                            return None;
+                        }
                         block_end_infos.first().unwrap().limit_reached()
                     } else if let Some(block_gas_limit) =
                         execution_config.block_gas_limit_type().block_gas_limit()
@@ -1265,15 +1268,11 @@ impl Context {
                     };
 
                 if is_full_block {
-                    Some(
-                        self.next_bucket(
-                            prices_and_used
-                                .iter()
-                                .map(|(price, _)| *price)
-                                .min()
-                                .unwrap(),
-                        ),
-                    )
+                    prices_and_used
+                        .iter()
+                        .map(|(price, _)| *price)
+                        .min()
+                        .map(|min_price| self.next_bucket(min_price))
                 } else {
                     None
                 }

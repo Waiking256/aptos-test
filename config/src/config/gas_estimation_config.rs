@@ -90,6 +90,13 @@ impl ConfigSanitizer for GasEstimationConfig {
             ));
         }
 
+        if gas_estimation_config.full_block_txns == 0 {
+            return Err(Error::ConfigSanitizerFailed(
+                sanitizer_name,
+                "full_block_txns must be > 0".to_string(),
+            ));
+        }
+
         Ok(())
     }
 }
@@ -194,6 +201,26 @@ mod tests {
             Some(ChainId::testnet()),
         )
         .unwrap_err();
+        assert!(matches!(error, Error::ConfigSanitizerFailed(_, _)));
+    }
+
+    #[test]
+    fn test_sanitize_invalid_zero_full_block_txns() {
+        // Create a node config with a zero full_block_txns
+        let node_config = NodeConfig {
+            api: ApiConfig {
+                gas_estimation: GasEstimationConfig {
+                    full_block_txns: 0,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Sanitize the config and verify that it fails
+        let error =
+            GasEstimationConfig::sanitize(&node_config, NodeType::Validator, None).unwrap_err();
         assert!(matches!(error, Error::ConfigSanitizerFailed(_, _)));
     }
 
