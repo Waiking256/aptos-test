@@ -132,7 +132,19 @@ impl BitVec {
 
     /// Return an `Iterator` over all '1' bit indexes.
     pub fn iter_ones(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.inner.len() * BUCKET_SIZE).filter(move |idx| self.is_set(*idx as u16))
+        self.inner
+            .iter()
+            .enumerate()
+            .filter(|(_, byte)| **byte != 0)
+            .flat_map(|(bucket_idx, &byte)| {
+                (0..8).filter_map(move |bit_idx| {
+                    if (byte & (0x80 >> bit_idx)) != 0 {
+                        Some(bucket_idx * 8 + bit_idx)
+                    } else {
+                        None
+                    }
+                })
+            })
     }
 
     /// Return the number of buckets.
