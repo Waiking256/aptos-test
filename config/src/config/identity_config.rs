@@ -42,8 +42,22 @@ impl IdentityBlob {
     }
 
     pub fn to_file(&self, path: &Path) -> anyhow::Result<()> {
-        let mut file = File::open(path)?;
-        Ok(file.write_all(serde_yaml::to_string(self)?.as_bytes())?)
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(path)?;
+            Ok(file.write_all(serde_yaml::to_string(self)?.as_bytes())?)
+        }
+        #[cfg(not(unix))]
+        {
+            let mut file = File::create(path)?;
+            Ok(file.write_all(serde_yaml::to_string(self)?.as_bytes())?)
+        }
     }
 
     pub fn try_into_dkg_dealer_private_key(
@@ -120,9 +134,24 @@ impl Identity {
         fs::create_dir_all(parent_path)?;
 
         // Save the private key to the specified path
-        File::create(path)?
-            .write_all(&key.to_bytes())
-            .map_err(|error| error.into())
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(path)?
+                .write_all(&key.to_bytes())
+                .map_err(|error| error.into())
+        }
+        #[cfg(not(unix))]
+        {
+            File::create(path)?
+                .write_all(&key.to_bytes())
+                .map_err(|error| error.into())
+        }
     }
 }
 
@@ -160,4 +189,29 @@ pub struct IdentityFromStorage {
 #[serde(deny_unknown_fields)]
 pub struct IdentityFromFile {
     pub path: PathBuf,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aptos_crypto::Uniform;
+
+    #[test]
+    #[cfg(unix)]
+    fn test_save_private_key_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let temp_dir = tempfile::tempdir().unwrap();
+        let key_path = temp_dir.path().join("private_key");
+        let key = x25519::PrivateKey::generate(&mut rand::rngs::OsRng);
+
+        Identity::save_private_key(&key_path, &key).unwrap();
+
+        let metadata = std::fs::metadata(&key_path).unwrap();
+        let permissions = metadata.permissions();
+        let mode = permissions.mode();
+
+        // Check if mode is 0600 (rw-------)
+        // Note: mode includes file type bits, so we mask with 0o777
+        assert_eq!(mode & 0o777, 0o600, "File permissions should be 0600");
+    }
 }
