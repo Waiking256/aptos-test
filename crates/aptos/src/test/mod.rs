@@ -705,7 +705,7 @@ impl CliTestFramework {
                     format!(
                         " * [{}] {}: sender={}, payload={:?}",
                         t.version().unwrap_or(0),
-                        t.vm_status(),
+                        t.vm_status_ref(),
                         u.request.sender,
                         u.request.payload
                     )
@@ -713,7 +713,7 @@ impl CliTestFramework {
                     format!(
                         " * [{}] {}: {}",
                         t.version().unwrap_or(0),
-                        t.vm_status(),
+                        t.vm_status_ref(),
                         t.type_str()
                     )
                 }
