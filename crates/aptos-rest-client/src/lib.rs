@@ -891,7 +891,7 @@ impl Client {
                     if !transaction.is_pending() {
                         if !transaction.success() {
                             Ok(WaitForTransactionResult::FailedExecution(
-                                transaction.vm_status(),
+                                transaction.into_vm_status(),
                             ))
                         } else {
                             Ok(WaitForTransactionResult::Success(Response::new(

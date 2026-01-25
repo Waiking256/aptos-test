@@ -266,6 +266,38 @@ impl Transaction {
         }
     }
 
+    /// Returns a reference to the VM status, avoiding a clone.
+    pub fn vm_status_ref(&self) -> &str {
+        match self {
+            Transaction::UserTransaction(txn) => &txn.info.vm_status,
+            Transaction::BlockMetadataTransaction(txn) => &txn.info.vm_status,
+            Transaction::PendingTransaction(_txn) => "pending",
+            Transaction::GenesisTransaction(txn) => &txn.info.vm_status,
+            Transaction::StateCheckpointTransaction(txn) => &txn.info.vm_status,
+            Transaction::BlockEpilogueTransaction(txn) => &txn.info.vm_status,
+            Transaction::ValidatorTransaction(txn) => match txn {
+                ValidatorTransaction::ObservedJwkUpdate(t) => &t.info.vm_status,
+                ValidatorTransaction::DkgResult(t) => &t.info.vm_status,
+            },
+        }
+    }
+
+    /// Returns the VM status by consuming the transaction, avoiding a clone if possible.
+    pub fn into_vm_status(self) -> String {
+        match self {
+            Transaction::UserTransaction(txn) => txn.info.vm_status,
+            Transaction::BlockMetadataTransaction(txn) => txn.info.vm_status,
+            Transaction::PendingTransaction(_txn) => "pending".to_owned(),
+            Transaction::GenesisTransaction(txn) => txn.info.vm_status,
+            Transaction::StateCheckpointTransaction(txn) => txn.info.vm_status,
+            Transaction::BlockEpilogueTransaction(txn) => txn.info.vm_status,
+            Transaction::ValidatorTransaction(txn) => match txn {
+                ValidatorTransaction::ObservedJwkUpdate(t) => t.info.vm_status,
+                ValidatorTransaction::DkgResult(t) => t.info.vm_status,
+            },
+        }
+    }
+
     pub fn type_str(&self) -> &'static str {
         match self {
             Transaction::PendingTransaction(_) => "pending_transaction",
@@ -352,6 +384,69 @@ impl From<(&SignedTransaction, TransactionPayload)> for UserTransactionRequest {
             payload,
             replay_protection_nonce: txn.replay_protector().get_nonce().map(|nonce| nonce.into()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_vm_status_ref_and_into_vm_status() {
+        let dummy_info = TransactionInfo {
+            version: U64::from(1),
+            hash: HashValue::zero(),
+            state_change_hash: HashValue::zero(),
+            event_root_hash: HashValue::zero(),
+            state_checkpoint_hash: None,
+            gas_used: U64::from(0),
+            success: true,
+            vm_status: "Executed successfully".to_string(),
+            accumulator_root_hash: HashValue::zero(),
+            changes: vec![],
+            block_height: None,
+            epoch: None,
+        };
+
+        let pending_txn = Transaction::PendingTransaction(PendingTransaction {
+            hash: HashValue::zero(),
+            request: UserTransactionRequest {
+                sender: Address::from(AccountAddress::ZERO),
+                sequence_number: U64::from(0),
+                max_gas_amount: U64::from(0),
+                gas_unit_price: U64::from(0),
+                expiration_timestamp_secs: U64::from(0),
+                payload: TransactionPayload::EntryFunctionPayload(EntryFunctionPayload {
+                    function: EntryFunctionId {
+                        module: MoveModuleId {
+                            address: Address::from(AccountAddress::ZERO),
+                            name: crate::move_types::IdentifierWrapper(
+                                move_core_types::identifier::Identifier::new("m").unwrap(),
+                            ),
+                        },
+                        name: crate::move_types::IdentifierWrapper(
+                            move_core_types::identifier::Identifier::new("f").unwrap(),
+                        ),
+                    },
+                    type_arguments: vec![],
+                    arguments: vec![],
+                }),
+                signature: None,
+                replay_protection_nonce: None,
+            },
+        });
+
+        assert_eq!(pending_txn.vm_status_ref(), "pending");
+        assert_eq!(pending_txn.clone().into_vm_status(), "pending");
+
+        let block_epilogue = Transaction::BlockEpilogueTransaction(BlockEpilogueTransaction {
+            info: dummy_info.clone(),
+            timestamp: U64::from(100),
+            block_end_info: None,
+        });
+
+        assert_eq!(block_epilogue.vm_status_ref(), "Executed successfully");
+        assert_eq!(block_epilogue.into_vm_status(), "Executed successfully");
     }
 }
 
