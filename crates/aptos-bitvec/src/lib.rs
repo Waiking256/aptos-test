@@ -70,12 +70,6 @@ pub struct BitVec {
 }
 
 impl BitVec {
-    fn with_capacity(num_buckets: usize) -> Self {
-        Self {
-            inner: Vec::with_capacity(num_buckets),
-        }
-    }
-
     /// Initialize with buckets that can fit in num_bits.
     pub fn with_num_bits(num_bits: u16) -> Self {
         Self {
@@ -132,7 +126,15 @@ impl BitVec {
 
     /// Return an `Iterator` over all '1' bit indexes.
     pub fn iter_ones(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.inner.len() * BUCKET_SIZE).filter(move |idx| self.is_set(*idx as u16))
+        let mut iter = BitVecIter {
+            inner: &self.inner,
+            bucket_idx: 0,
+            current_byte: 0,
+        };
+        if !self.inner.is_empty() {
+            iter.current_byte = self.inner[0];
+        }
+        iter
     }
 
     /// Return the number of buckets.
@@ -154,11 +156,9 @@ impl BitAnd for &BitVec {
     /// Returns a new BitVec that is a bitwise AND of two BitVecs.
     fn bitand(self, other: Self) -> Self::Output {
         let len = std::cmp::min(self.inner.len(), other.inner.len());
-        let mut ret = BitVec::with_capacity(len);
-        for i in 0..len {
-            ret.inner.push(self.inner[i] & other.inner[i]);
-        }
-        ret
+        let mut inner = Vec::with_capacity(len);
+        inner.extend(self.inner.iter().zip(other.inner.iter()).map(|(a, b)| a & b));
+        BitVec { inner }
     }
 }
 
@@ -167,14 +167,52 @@ impl BitOr for &BitVec {
 
     /// Returns a new BitVec that is a bitwise OR of two BitVecs.
     fn bitor(self, other: Self) -> Self::Output {
-        let len = std::cmp::max(self.inner.len(), other.inner.len());
-        let mut ret = BitVec::with_capacity(len);
-        for i in 0..len {
-            let a = self.inner.get(i).copied().unwrap_or(0);
-            let b = other.inner.get(i).copied().unwrap_or(0);
-            ret.inner.push(a | b);
+        let (short, long) = if self.inner.len() < other.inner.len() {
+            (&self.inner, &other.inner)
+        } else {
+            (&other.inner, &self.inner)
+        };
+
+        let mut inner = Vec::with_capacity(long.len());
+        inner.extend(short.iter().zip(long.iter()).map(|(a, b)| a | b));
+        inner.extend_from_slice(&long[short.len()..]);
+
+        BitVec { inner }
+    }
+}
+
+struct BitVecIter<'a> {
+    inner: &'a [u8],
+    bucket_idx: usize,
+    current_byte: u8,
+}
+
+impl<'a> Iterator for BitVecIter<'a> {
+    type Item = usize;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            if self.current_byte == 0 {
+                self.bucket_idx += 1;
+                if self.bucket_idx >= self.inner.len() {
+                    return None;
+                }
+                self.current_byte = self.inner[self.bucket_idx];
+                continue;
+            }
+
+            // MSB first: bit 0 corresponds to 0x80
+            // We need to find the first set bit.
+            // leading_zeros() on u8 returns 0..8
+            // For 0x80 (10000000), leading_zeros is 0.
+            let leading = self.current_byte.leading_zeros();
+
+            // Clear the bit
+            let mask = 0b1000_0000 >> leading;
+            self.current_byte ^= mask;
+
+            return Some(self.bucket_idx * 8 + leading as usize);
         }
-        ret
     }
 }
 
