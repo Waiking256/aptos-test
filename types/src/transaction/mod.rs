@@ -24,7 +24,7 @@ use crate::{
 use anyhow::{ensure, format_err, Context, Error, Result};
 use aptos_crypto::{
     ed25519::*,
-    hash::CryptoHash,
+    hash::{CryptoHash, CryptoHasher},
     multi_ed25519::{MultiEd25519PublicKey, MultiEd25519Signature},
     secp256k1_ecdsa, slh_dsa_sha2_128s,
     traits::{signing_message, SigningKey},
@@ -156,6 +156,32 @@ impl ReplayProtector {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_committed_hash_optimization() {
+        let raw_txn = RawTransaction::new_script(
+            AccountAddress::random(),
+            0,
+            Script::new(vec![], vec![], vec![]),
+            0,
+            0,
+            0,
+            ChainId::test(),
+        );
+        let private_key = Ed25519PrivateKey::generate_for_testing();
+        let public_key = Ed25519PublicKey::from(&private_key);
+
+        let signed_txn = raw_txn
+            .sign(&private_key, public_key)
+            .unwrap()
+            .into_inner();
+
+        let expected_hash = Transaction::UserTransaction(signed_txn.clone()).hash();
+        let optimized_hash = signed_txn.committed_hash();
+
+        assert_eq!(expected_hash, optimized_hash);
+    }
+
     #[test]
     fn test_replay_protector_order() {
         let nonce = ReplayProtector::Nonce(1);
@@ -1333,9 +1359,12 @@ impl SignedTransaction {
 
     /// Returns the hash when the transaction is committed onchain.
     pub fn committed_hash(&self) -> HashValue {
-        *self
-            .committed_hash
-            .get_or_init(|| Transaction::UserTransaction(self.clone()).hash())
+        *self.committed_hash.get_or_init(|| {
+            let mut state = TransactionHasher::default();
+            state.update(&[0u8]); // UserTransaction is variant 0
+            bcs::serialize_into(&mut state, self).expect("BCS serialization should not fail");
+            state.finish()
+        })
     }
 
     pub fn replay_protector(&self) -> ReplayProtector {
