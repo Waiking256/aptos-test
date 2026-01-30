@@ -24,7 +24,7 @@ use crate::{
 use anyhow::{ensure, format_err, Context, Error, Result};
 use aptos_crypto::{
     ed25519::*,
-    hash::CryptoHash,
+    hash::{CryptoHash, CryptoHasher},
     multi_ed25519::{MultiEd25519PublicKey, MultiEd25519Signature},
     secp256k1_ecdsa, slh_dsa_sha2_128s,
     traits::{signing_message, SigningKey},
@@ -1333,9 +1333,14 @@ impl SignedTransaction {
 
     /// Returns the hash when the transaction is committed onchain.
     pub fn committed_hash(&self) -> HashValue {
-        *self
-            .committed_hash
-            .get_or_init(|| Transaction::UserTransaction(self.clone()).hash())
+        *self.committed_hash.get_or_init(|| {
+            let mut hasher = TransactionHasher::default();
+            // 0 is the variant index for UserTransaction.
+            // We manually drive the hasher to avoid cloning the SignedTransaction.
+            hasher.update(&[0]);
+            bcs::serialize_into(&mut hasher, self).expect("Serialization failed");
+            hasher.finish()
+        })
     }
 
     pub fn replay_protector(&self) -> ReplayProtector {
