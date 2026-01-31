@@ -255,14 +255,35 @@ impl Transaction {
     }
 
     pub fn vm_status(&self) -> String {
+        self.vm_status_ref().to_owned()
+    }
+
+    /// Returns the VM status as a reference, avoiding unnecessary string cloning.
+    pub fn vm_status_ref(&self) -> &str {
         match self {
-            Transaction::UserTransaction(txn) => txn.info.vm_status.clone(),
-            Transaction::BlockMetadataTransaction(txn) => txn.info.vm_status.clone(),
+            Transaction::UserTransaction(txn) => &txn.info.vm_status,
+            Transaction::BlockMetadataTransaction(txn) => &txn.info.vm_status,
+            Transaction::PendingTransaction(_txn) => "pending",
+            Transaction::GenesisTransaction(txn) => &txn.info.vm_status,
+            Transaction::StateCheckpointTransaction(txn) => &txn.info.vm_status,
+            Transaction::BlockEpilogueTransaction(txn) => &txn.info.vm_status,
+            Transaction::ValidatorTransaction(txn) => &txn.transaction_info().vm_status,
+        }
+    }
+
+    /// Consumes the transaction and returns the VM status, avoiding cloning where possible.
+    pub fn into_vm_status(self) -> String {
+        match self {
+            Transaction::UserTransaction(txn) => txn.info.vm_status,
+            Transaction::BlockMetadataTransaction(txn) => txn.info.vm_status,
             Transaction::PendingTransaction(_txn) => "pending".to_owned(),
-            Transaction::GenesisTransaction(txn) => txn.info.vm_status.clone(),
-            Transaction::StateCheckpointTransaction(txn) => txn.info.vm_status.clone(),
-            Transaction::BlockEpilogueTransaction(txn) => txn.info.vm_status.clone(),
-            Transaction::ValidatorTransaction(txn) => txn.transaction_info().vm_status.clone(),
+            Transaction::GenesisTransaction(txn) => txn.info.vm_status,
+            Transaction::StateCheckpointTransaction(txn) => txn.info.vm_status,
+            Transaction::BlockEpilogueTransaction(txn) => txn.info.vm_status,
+            Transaction::ValidatorTransaction(txn) => match txn {
+                ValidatorTransaction::ObservedJwkUpdate(t) => t.info.vm_status,
+                ValidatorTransaction::DkgResult(t) => t.info.vm_status,
+            },
         }
     }
 
