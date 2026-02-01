@@ -1,0 +1,3 @@
+## 2024-10-14 - AccountAddress Derivation Optimization
+**Learning:** `bcs::to_bytes` on fixed-size types (like `AccountAddress` / `[u8; 32]`) and primitives (like `u64`) allocates a new `Vec`, which creates significant overhead in hot paths like address derivation. This can be replaced by `Vec::with_capacity` and direct byte appending (`as_ref()` or `to_le_bytes()`) which is allocation-free and bit-for-bit equivalent.
+**Action:** When optimizing hash input construction, systematically check for `bcs::to_bytes` calls on simple types and replace them with direct byte accessors into a pre-allocated buffer.
