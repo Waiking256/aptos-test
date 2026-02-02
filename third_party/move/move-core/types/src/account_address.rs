@@ -99,12 +99,18 @@ impl AccountAddress {
     ///
     /// All string representations of addresses MUST be prefixed with 0x.
     pub fn to_standard_string(&self) -> String {
-        let suffix = if self.is_special() {
-            self.short_str_lossless()
+        if self.is_special() {
+            format!("0x{:x}", self.0[AccountAddress::LENGTH - 1])
         } else {
-            self.to_canonical_string()
-        };
-        format!("0x{}", suffix)
+            let mut s = String::with_capacity(2 + AccountAddress::LENGTH * 2);
+            s.push_str("0x");
+            let table = b"0123456789abcdef";
+            for &b in &self.0 {
+                s.push(table[(b >> 4) as usize] as char);
+                s.push(table[(b & 0xf) as usize] as char);
+            }
+            s
+        }
     }
 
     /// Returns whether the address is a "special" address. Addresses are considered
