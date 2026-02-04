@@ -99,12 +99,28 @@ impl AccountAddress {
     ///
     /// All string representations of addresses MUST be prefixed with 0x.
     pub fn to_standard_string(&self) -> String {
-        let suffix = if self.is_special() {
-            self.short_str_lossless()
+        // Optimized implementation to avoid multiple allocations from `hex::encode` and `format!`.
+        let table = b"0123456789abcdef";
+
+        if self.is_special() {
+            // Special address: 0x0 to 0xf
+            // We know first 31 bytes are 0, and last byte is < 16.
+            let mut s = String::with_capacity(3); // "0x" + 1 hex char
+            s.push_str("0x");
+            let last_byte = self.0[Self::LENGTH - 1];
+            // is_special guarantees last_byte < 16
+            s.push(table[last_byte as usize] as char);
+            s
         } else {
-            self.to_canonical_string()
-        };
-        format!("0x{}", suffix)
+            // Standard address: 0x + 64 hex chars
+            let mut s = String::with_capacity(2 + Self::LENGTH * 2);
+            s.push_str("0x");
+            for &b in &self.0 {
+                s.push(table[(b >> 4) as usize] as char);
+                s.push(table[(b & 0xf) as usize] as char);
+            }
+            s
+        }
     }
 
     /// Returns whether the address is a "special" address. Addresses are considered
@@ -894,4 +910,5 @@ mod tests {
             prop_assert_eq!(addr, addr2);
         }
     }
+
 }
