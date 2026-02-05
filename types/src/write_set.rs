@@ -12,6 +12,7 @@ use anyhow::{bail, ensure, Result};
 use aptos_crypto_derive::{BCSCryptoHash, CryptoHasher};
 use ark_std::iterable::Iterable;
 use bytes::Bytes;
+use hex;
 use itertools::{EitherOrBoth, Itertools};
 use once_cell::sync::Lazy;
 use ref_cast::RefCast;
@@ -469,7 +470,6 @@ impl TransactionWrite for WriteOp {
     }
 }
 
-#[allow(clippy::format_collect)]
 impl Debug for WriteOp {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         use BaseStateOp::*;
@@ -478,19 +478,13 @@ impl Debug for WriteOp {
             Creation(v) => write!(
                 f,
                 "Creation({}, metadata:{:?})",
-                v.bytes()
-                    .iter()
-                    .map(|byte| format!("{:02x}", byte))
-                    .collect::<String>(),
+                hex::encode(v.bytes()),
                 v.metadata(),
             ),
             Modification(v) => write!(
                 f,
                 "Modification({}, metadata:{:?})",
-                v.bytes()
-                    .iter()
-                    .map(|byte| format!("{:02x}", byte))
-                    .collect::<String>(),
+                hex::encode(v.bytes()),
                 v.metadata(),
             ),
             Deletion(metadata) => {
