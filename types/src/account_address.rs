@@ -154,10 +154,11 @@ pub fn create_token_address(
     collection: &str,
     name: &str,
 ) -> AccountAddress {
-    let mut seed = vec![];
-    seed.extend(collection.as_bytes());
-    seed.extend(b"::");
-    seed.extend(name.as_bytes());
+    // Optimization: Avoid bcs allocation for fixed types
+    let mut seed = Vec::with_capacity(collection.len() + 2 + name.len());
+    seed.extend_from_slice(collection.as_bytes());
+    seed.extend_from_slice(b"::");
+    seed.extend_from_slice(name.as_bytes());
     create_object_address(creator, &seed)
 }
 
@@ -165,16 +166,19 @@ pub fn create_derived_object_address(
     creator: AccountAddress,
     object_address: AccountAddress,
 ) -> AccountAddress {
-    let mut input = bcs::to_bytes(&creator).unwrap();
-    input.extend(bcs::to_bytes(&object_address).unwrap());
+    // Optimization: Avoid bcs allocation for fixed types
+    let mut input = Vec::with_capacity(AccountAddress::LENGTH * 2 + 1);
+    input.extend_from_slice(creator.as_ref());
+    input.extend_from_slice(object_address.as_ref());
     input.push(Scheme::DeriveObjectAddressFromObject as u8);
     let hash = HashValue::sha3_256_of(&input);
     AccountAddress::from_bytes(hash.as_ref()).unwrap()
 }
 
 pub fn create_object_address(creator: AccountAddress, seed: &[u8]) -> AccountAddress {
-    let mut input = bcs::to_bytes(&creator).unwrap();
-    input.extend(seed);
+    let mut input = Vec::with_capacity(AccountAddress::LENGTH + seed.len() + 1);
+    input.extend_from_slice(creator.as_ref());
+    input.extend_from_slice(seed);
     input.push(Scheme::DeriveObjectAddressFromSeed as u8);
     let hash = HashValue::sha3_256_of(&input);
     AccountAddress::from_bytes(hash.as_ref()).unwrap()
@@ -196,11 +200,13 @@ pub fn create_stake_pool_address(
     operator: AccountAddress,
     seed: &[u8],
 ) -> AccountAddress {
-    let mut full_seed = vec![];
-    full_seed.extend(bcs::to_bytes(&owner).unwrap());
-    full_seed.extend(bcs::to_bytes(&operator).unwrap());
-    full_seed.extend(STAKING_CONTRACT_DOMAIN_SEPARATOR);
-    full_seed.extend(seed);
+    let mut full_seed = Vec::with_capacity(
+        AccountAddress::LENGTH * 2 + STAKING_CONTRACT_DOMAIN_SEPARATOR.len() + seed.len(),
+    );
+    full_seed.extend_from_slice(owner.as_ref());
+    full_seed.extend_from_slice(operator.as_ref());
+    full_seed.extend_from_slice(STAKING_CONTRACT_DOMAIN_SEPARATOR);
+    full_seed.extend_from_slice(seed);
     create_resource_address(owner, &full_seed)
 }
 
@@ -209,11 +215,13 @@ pub fn create_vesting_contract_address(
     nonce: u64,
     seed: &[u8],
 ) -> AccountAddress {
-    let mut full_seed = vec![];
-    full_seed.extend(bcs::to_bytes(&admin).unwrap());
-    full_seed.extend(bcs::to_bytes(&nonce).unwrap());
-    full_seed.extend(VESTING_POOL_DOMAIN_SEPARATOR);
-    full_seed.extend(seed);
+    let mut full_seed = Vec::with_capacity(
+        AccountAddress::LENGTH + 8 + VESTING_POOL_DOMAIN_SEPARATOR.len() + seed.len(),
+    );
+    full_seed.extend_from_slice(admin.as_ref());
+    full_seed.extend_from_slice(&nonce.to_le_bytes());
+    full_seed.extend_from_slice(VESTING_POOL_DOMAIN_SEPARATOR);
+    full_seed.extend_from_slice(seed);
     create_resource_address(admin, &full_seed)
 }
 
@@ -228,8 +236,9 @@ pub fn create_vesting_pool_address(
 }
 
 pub fn create_resource_address(address: AccountAddress, seed: &[u8]) -> AccountAddress {
-    let mut input = bcs::to_bytes(&address).unwrap();
-    input.extend(seed);
+    let mut input = Vec::with_capacity(AccountAddress::LENGTH + seed.len() + 1);
+    input.extend_from_slice(address.as_ref());
+    input.extend_from_slice(seed);
     input.push(Scheme::DeriveResourceAccountAddress as u8);
     let hash = HashValue::sha3_256_of(&input);
     AccountAddress::from_bytes(hash.as_ref()).unwrap()
@@ -239,9 +248,9 @@ pub fn create_multisig_account_address(
     creator: AccountAddress,
     creator_nonce: u64,
 ) -> AccountAddress {
-    let mut full_seed = vec![];
-    full_seed.extend(MULTISIG_ACCOUNT_DOMAIN_SEPARATOR);
-    full_seed.extend(bcs::to_bytes(&creator_nonce).unwrap());
+    let mut full_seed = Vec::with_capacity(MULTISIG_ACCOUNT_DOMAIN_SEPARATOR.len() + 8);
+    full_seed.extend_from_slice(MULTISIG_ACCOUNT_DOMAIN_SEPARATOR);
+    full_seed.extend_from_slice(&creator_nonce.to_le_bytes());
     create_resource_address(creator, &full_seed)
 }
 
